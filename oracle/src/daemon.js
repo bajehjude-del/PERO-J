@@ -12,6 +12,7 @@ import {
 import { challengeWindowSeconds } from "./challenge-window.js";
 import { finalizeUncontestedMarkets } from "./workers/auto-finalizer.js";
 import { submitExpiredMarket } from "./workers/auto-submitter.js";
+import { CircuitBreaker } from "./circuitBreaker.js";
 
 const POLL_MS = Number(process.env.ORACLE_POLL_MS) || 15_000;
 const FINALIZE_POLL_MS = Number(process.env.ORACLE_FINALIZE_POLL_MS) || 60_000;
@@ -33,7 +34,19 @@ export const metrics = {
   lastFinalizeAt: null,
   marketsFinalized: 0,
   finalizeErrors: 0,
+  oracle_circuit_breaker_open: 0,
 };
+
+/**
+ * Load the persisted circuit breaker state for the oracle service and keep
+ * the `oracle_circuit_breaker_open` gauge in sync with it.
+ */
+export async function loadCircuitBreaker(db = pool, serviceName = "oracle") {
+  const breaker = new CircuitBreaker({ db, serviceName });
+  await breaker.load();
+  metrics.oracle_circuit_breaker_open = breaker.isOpen() ? 1 : 0;
+  return breaker;
+}
 
 /**
  * Scan for expired open markets and submit each one, stopping as soon as
@@ -93,6 +106,13 @@ async function run() {
     );
   }
 
+  const breaker = await loadCircuitBreaker(pool);
+  if (breaker.isOpen()) {
+    console.warn(
+      "[oracle] circuit breaker restored in OPEN state from PostgreSQL; automated resolution halted until cooldown or operator reset",
+    );
+  }
+
   const auditConfig = getBondAuditConfig();
   const guard = auditConfig ? new BondEscrowGuard(pool, auditConfig) : null;
   const stopBondAudit = guard
@@ -109,8 +129,16 @@ async function run() {
       await pollOnce(
         pool,
         submitExpiredMarket,
-        guard ? () => guard.isResolutionAllowed() : undefined,
+        async () => {
+          if (guard && !(await guard.isResolutionAllowed())) {
+            return false;
+          }
+          const allowed = await breaker.canSubmit();
+          metrics.oracle_circuit_breaker_open = breaker.isOpen() ? 1 : 0;
+          return allowed;
+        },
       );
+      metrics.oracle_circuit_breaker_open = breaker.isOpen() ? 1 : 0;
     } catch (err) {
       metrics.pollErrors++;
       console.error("[oracle] poll failed:", err.message);
@@ -149,6 +177,7 @@ async function run() {
             status: "ok",
             ...metrics,
             bondEscrow: guard?.status ?? null,
+            circuitBreaker: breaker.status,
           }));
       } else {
         res.statusCode = 404;
