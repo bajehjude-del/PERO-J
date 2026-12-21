@@ -126,6 +126,71 @@ const migrations = [
       ALTER TABLE events ADD COLUMN IF NOT EXISTS sac_asset TEXT;
     `,
   },
+  {
+    id: 17,
+    name: "create_markets",
+    sql: `
+      CREATE TABLE IF NOT EXISTS markets (
+        id          TEXT PRIMARY KEY,
+        total_yes   NUMERIC NOT NULL DEFAULT 0,
+        total_no    NUMERIC NOT NULL DEFAULT 0,
+        bet_count   INTEGER NOT NULL DEFAULT 0,
+        updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_markets_updated_at ON markets (updated_at DESC);
+    `,
+  },
+  {
+    id: 19,
+    name: "create_bets",
+    sql: `
+      CREATE TABLE IF NOT EXISTS bets (
+        id           BIGSERIAL PRIMARY KEY,
+        market_id    TEXT NOT NULL REFERENCES markets (id),
+        bettor       TEXT NOT NULL,
+        outcome      TEXT NOT NULL,
+        amount       NUMERIC NOT NULL,
+        tx_hash      TEXT NOT NULL,
+        event_index  INTEGER NOT NULL,
+        created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CONSTRAINT uq_bets_tx_event UNIQUE (tx_hash, event_index)
+      );
+      CREATE INDEX IF NOT EXISTS idx_bets_market_id  ON bets (market_id);
+      CREATE INDEX IF NOT EXISTS idx_bets_bettor     ON bets (bettor);
+      CREATE INDEX IF NOT EXISTS idx_bets_created_at ON bets (created_at DESC);
+    `,
+  },
+  {
+    id: 20,
+    name: "markets_updated_at_trigger",
+    sql: `
+      CREATE OR REPLACE FUNCTION set_updated_at()
+        RETURNS TRIGGER
+        LANGUAGE plpgsql
+      AS $$
+      BEGIN
+        NEW.updated_at = NOW();
+        RETURN NEW;
+      END;
+      $$;
+      DROP TRIGGER IF EXISTS markets_set_updated_at ON markets;
+      CREATE TRIGGER markets_set_updated_at
+        BEFORE UPDATE ON markets
+        FOR EACH ROW
+        EXECUTE FUNCTION set_updated_at();
+    `,
+  },
+  {
+    id: 21,
+    name: "markets_add_pool_columns",
+    sql: `
+      ALTER TABLE markets
+        ADD COLUMN IF NOT EXISTS total_yes  NUMERIC NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS total_no   NUMERIC NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS bet_count  INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];
 
 process.on("unhandledRejection", async (err) => {
@@ -212,6 +277,79 @@ export const db = {
    */
   async close() {
     await pool.end();
+  },
+
+  /**
+   * Atomically record a BetPlaced event: insert the bet row and update the
+   * parent market's pool totals and updated_at in a single transaction.
+   *
+   * Idempotent: replaying the same (tx_hash, event_index) pair is a no-op
+   * because of the UNIQUE constraint on bets(tx_hash, event_index).
+   *
+   * @param {object} bet
+   * @param {string} bet.market_id   - Canonical market id (markets.id).
+   * @param {string} bet.bettor      - Bettor's Stellar address.
+   * @param {string} bet.outcome     - "yes" or "no".
+   * @param {string|number} bet.amount - Raw bet amount (stored as NUMERIC).
+   * @param {string} bet.tx_hash     - Transaction hash.
+   * @param {number} bet.event_index - Position of this event within the tx.
+   * @returns {Promise<{ inserted: boolean }>}
+   */
+  async upsertBetPlaced({ market_id, bettor, outcome, amount, tx_hash, event_index }) {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+
+      // Upsert the market row so it exists before the FK insert.
+      await client.query(
+        `INSERT INTO markets (id) VALUES ($1) ON CONFLICT (id) DO NOTHING`,
+        [market_id]
+      );
+
+      // Insert the bet. ON CONFLICT DO NOTHING makes replay a no-op.
+      const { rowCount } = await client.query(
+        `INSERT INTO bets (market_id, bettor, outcome, amount, tx_hash, event_index)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT ON CONSTRAINT uq_bets_tx_event DO NOTHING`,
+        [market_id, bettor, outcome, String(amount), tx_hash, event_index]
+      );
+
+      const inserted = rowCount > 0;
+
+      if (inserted) {
+        // Only update pool totals when the bet was actually new.
+        const yesInc = outcome === "yes" ? String(amount) : "0";
+        const noInc  = outcome === "no"  ? String(amount) : "0";
+        await client.query(
+          `UPDATE markets
+           SET total_yes  = total_yes  + $2,
+               total_no   = total_no   + $3,
+               bet_count  = bet_count  + 1,
+               updated_at = NOW()
+           WHERE id = $1`,
+          [market_id, yesInc, noInc]
+        );
+      }
+
+      await client.query("COMMIT");
+      return { inserted };
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+  },
+
+  /**
+   * Fetch a single market row by its canonical id.
+   *
+   * @param {string} id
+   * @returns {Promise<{ id: string, total_yes: string, total_no: string, bet_count: number, updated_at: Date, created_at: Date }|null>}
+   */
+  async getMarket(id) {
+    const { rows } = await pool.query("SELECT * FROM markets WHERE id = $1", [id]);
+    return rows[0] ?? null;
   },
 
   /**
