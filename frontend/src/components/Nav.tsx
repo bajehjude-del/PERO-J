@@ -35,7 +35,7 @@ export default function Nav() {
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const nav = useNavigate();
   const { resolvedTheme, toggleTheme } = useTheme();
-  const { address, providerName, status } = useWallet();
+  const { address, providerName, status, networkMismatch, walletNetwork } = useWallet();
 
   function search(e: React.FormEvent) {
     e.preventDefault();
@@ -62,52 +62,14 @@ export default function Nav() {
     paddingBottom: isActive ? "4px" : "0px",
   });
 
+  const expectedNetwork = import.meta.env.VITE_NETWORK_PASSPHRASE?.includes("Test") ? "Testnet" : "Mainnet";
+
   return (
-<<<<<<< HEAD
     <>
       <header className="nav-header">
         <div className="nav-bar">
           <NavLink to="/" style={{ fontWeight: 700, fontSize: 18, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 6 }}>
             ⬡ Soroban Explorer
-=======
-    <header className="nav-header">
-      <div className="nav-bar">
-        <NavLink
-          to="/"
-          onClick={() => setMenuOpen(false)}
-          style={({ isActive }) => ({
-            fontWeight: 700,
-            fontSize: 16,
-            whiteSpace: "nowrap",
-            color: isActive ? "var(--accent)" : "inherit",
-            borderBottom: isActive ? "2px solid var(--accent)" : "none",
-            paddingBottom: isActive ? "4px" : "0px",
-          })}
-        >
-          ⬡ Soroban Explorer
-        </NavLink>
-        <button
-          type="button"
-          className="nav-toggle"
-          aria-label="Toggle navigation menu"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((o) => !o)}
-        >
-          ☰
-        </button>
-        <nav className={`nav-links${menuOpen ? " open" : ""}`}>
-          <NavLink to="/disputes" onClick={() => setMenuOpen(false)} style={({ isActive }) => linkStyle(isActive)}>
-            Disputes
-          </NavLink>
-          <NavLink to="/markets" onClick={() => setMenuOpen(false)} style={({ isActive }) => linkStyle(isActive)}>
-            Markets
-          </NavLink>
-          <NavLink to="/profile" onClick={() => setMenuOpen(false)} style={({ isActive }) => linkStyle(isActive)}>
-            Profile
-          </NavLink>
-          <NavLink to="/contracts" onClick={() => setMenuOpen(false)} style={({ isActive }) => linkStyle(isActive)}>
-            Contracts
->>>>>>> pr-1228
           </NavLink>
           <button
             type="button"
@@ -173,6 +135,21 @@ export default function Nav() {
           </nav>
         </div>
       </header>
+      {networkMismatch && (
+        <div
+          role="alert"
+          style={{
+            background: "#b91c1c",
+            color: "#ffffff",
+            padding: "10px 16px",
+            fontWeight: 600,
+            fontSize: 14,
+            textAlign: "center",
+          }}
+        >
+          Network mismatch: your wallet is connected to {walletNetwork || "an unknown network"}. Please switch your wallet to {expectedNetwork} to continue.
+        </div>
+      )}
       <WalletSelectorModal open={walletModalOpen} onClose={() => setWalletModalOpen(false)} />
     </>
   );
