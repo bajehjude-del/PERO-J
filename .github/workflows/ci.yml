@@ -103,6 +103,22 @@ jobs:
         run: npm audit --audit-level=high
       - name: Build
         run: npm run build
+      - name: Report bundle sizes
+        run: |
+          echo "## Frontend bundle sizes" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Chunk | Size | Gzip |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
+          if [ -d dist/assets ]; then
+            find dist/assets -type f \( -name '*.js' -o -name '*.css' \) -printf '%s %p\n' \
+              | sort -rn \
+              | while read -r size file; do
+                  gzip_size=$(gzip -c "$file" | wc -c)
+                  echo "| \`$(basename "$file")\` | ${size} B | ${gzip_size} B |" >> "$GITHUB_STEP_SUMMARY"
+                done
+          else
+            echo "| (no dist/assets directory found) | - | - |" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   backend:
     name: Backend tests
