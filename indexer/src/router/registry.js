@@ -1,49 +1,115 @@
-/**
- * router/registry.js
- *
- * Central event-handler registry for the indexer.
- *
- * Usage
- * ─────
- * Import `dispatch` and call it with a decoded contract event. The registry
- * looks up the event's `function` field and delegates to the matching handler.
- * Unknown event types are silently ignored so the indexer loop is never
- * interrupted by unregistered events.
- *
- * Adding a new handler
- * ────────────────────
- *   1. Create indexer/src/handlers/<event-name>.js and export a default
- *      `handle<EventName>(event)` function.
- *   2. Import it here and add an entry to HANDLERS.
- */
+import { StrKey, scValToNative } from "@stellar/stellar-sdk";
+import { db } from "../db.js";
+import { decode, evictContractMeta } from "../decoder.js";
+import { submitEvent } from "../contract.js";
 
-import { handleBetPlaced } from "../handlers/bet-placed.js";
+const handlers = new Map();
 
-/**
- * Map of contract event function names to their handler functions.
- *
- * Keys must match the `function` field on decoded contract events exactly.
- *
- * @type {Map<string, (event: object) => Promise<unknown>>}
- */
-export const HANDLERS = new Map([
-  ["BetPlaced", handleBetPlaced],
-]);
+function key(domain, action) {
+  return JSON.stringify([domain, action]);
+}
 
-/**
- * Dispatch a decoded contract event to its registered handler.
- *
- * Returns the handler's return value when a handler is found, or `null` when
- * the event type is not registered (not an error — the indexer receives many
- * event types it does not need to process).
- *
- * @param {object} event - Decoded contract event. Must have a `function` string field.
- * @returns {Promise<unknown>} The handler result, or null if no handler is registered.
- */
-export async function dispatch(event) {
-  const handler = HANDLERS.get(event?.function);
-  if (!handler) {
+function eventAction(event) {
+  const topic = event.topic?.[0];
+  if (!topic) {
+    return "unknown";
+  }
+
+  try {
+    if (typeof topic.sym === "function") {
+      return topic.sym();
+    }
+    const value = scValToNative(topic);
+    return typeof value === "symbol" ? (value.description ?? "unknown") : String(value);
+  } catch {
+    return "unknown";
+  }
+}
+
+async function persistDecodedEvent(event, context = {}) {
+  const decodeEvent = context.decodeEvent ?? decode;
+  const database = context.database ?? db;
+  const submit = context.submitOnchain === false ? async () => null : (context.submit ?? submitEvent);
+  const logger = context.logger ?? console;
+  const decoded = await decodeEvent(event);
+  const onchainSeq = await submit(decoded);
+  if (onchainSeq !== null) {
+    decoded.onchain_seq = onchainSeq;
+  }
+  await database.upsertEvent(decoded);
+  logger.log?.(`[${event.ledger}] ${decoded.function}: ${decoded.description}`);
+  return decoded;
+}
+
+export function registerEventHandler(domain, action, handler) {
+  if (typeof domain !== "string" || !domain || typeof action !== "string" || !action) {
+    throw new TypeError("Event handler domain and action must be non-empty strings");
+  }
+  if (typeof handler !== "function") {
+    throw new TypeError("Event handler must be a function");
+  }
+
+  const handlerKey = key(domain, action);
+  const previous = handlers.get(handlerKey);
+  handlers.set(handlerKey, handler);
+  return () => {
+    if (handlers.get(handlerKey) === handler) {
+      if (previous) {
+        handlers.set(handlerKey, previous);
+      } else {
+        handlers.delete(handlerKey);
+      }
+    }
+  };
+}
+
+export function isExplorerUpdateEvent(event) {
+  const explorerContractId = process.env.SOROBAN_EXPLORER_CONTRACT_ID;
+  return Boolean(
+    explorerContractId &&
+      event.contractId === explorerContractId &&
+      eventAction(event) === "update"
+  );
+}
+
+export function updateEventContractId(event) {
+  try {
+    const bytes = event.topic?.[1]?.bytes();
+    return bytes ? StrKey.encodeContract(bytes) : null;
+  } catch {
     return null;
   }
-  return handler(event);
+}
+
+async function handleExplorerUpdate(event) {
+  const contractId = updateEventContractId(event);
+  if (contractId) {
+    evictContractMeta(contractId);
+  }
+}
+
+export async function dispatchContractEvent(event, context = {}) {
+  const domain = event.contractId ?? "unknown";
+  const action = eventAction(event);
+  const handler =
+    handlers.get(key(domain, action)) ??
+    handlers.get(key(domain, "*")) ??
+    handlers.get(key("*", action));
+
+  if (isExplorerUpdateEvent(event)) {
+    return handleExplorerUpdate(event);
+  }
+  if (handler) {
+    return handler(event, context);
+  }
+
+  const logger = context.logger ?? console;
+  logger.warn?.("[router] Unregistered contract event", {
+    domain,
+    action,
+    ledger: event.ledger,
+    txHash: event.txHash ?? null,
+    fallback: "decode-and-persist",
+  });
+  return persistDecodedEvent(event, context);
 }
