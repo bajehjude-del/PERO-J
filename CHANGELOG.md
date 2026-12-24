@@ -259,8 +259,6 @@ Closes [#1201](../../issues/1201)
 Closes [#1200](../../issues/1200)
 
 
-- [#818](../../issues/818) make database connection pool size configurable via DATABASE_POOL_SIZE ([`91ac58f`](../../commit/91ac58f14f1b1efa80b82caafc2992d092690d45))
-
 - Harden staging deployment workflow ([`2e3ce9b`](../../commit/2e3ce9bc53f1ec9ed86a2fca572d6cdf549cce0a))
 
 - Sanitize query params and validate sort fields ([#1153](../../issues/1153)) ([`3892704`](../../commit/38927049dba2c3f58f349c7d151299073473a614))
@@ -364,6 +362,50 @@ Closes [#993](../../issues/993)
   Closes [#1030](../../issues/1030)
   Closes [#1034](../../issues/1034)
 
+
+- Reconcile BetPlaced handler schema mismatch (market_id vs id, placed_at vs created_at) ([`fde46e7`](../../commit/fde46e7d1b7011ab776a48b746748e9c65643c6e))
+
+- Add migrations 0017–0021 creating markets(id, ...) and bets(created_at, ...)
+    with the canonical column names used by oracle/src/daemon.js and
+    indexer/src/drift-detector.js.  markets(market_id) and bets(placed_at) are
+    never created, so the failing column does not exist error cannot occur.
+
+  - Add db.upsertBetPlaced() — a single-transaction helper that:
+      • upserts markets(id) so the FK row always exists before the INSERT
+      • inserts into bets with ON CONFLICT ON CONSTRAINT uq_bets_tx_event DO NOTHING
+        making replay an atomic no-op
+      • increments markets.total_yes or total_no, bet_count, and sets
+        updated_at = NOW() only when the bet was genuinely new, so
+        computeWeakETag in api.js advances its ETag on every new bet
+
+  - Add db.getMarket(id) for oracle / drift-detector lookups.
+
+  - Add indexer/src/handlers/bet-placed-validate.js (pure, no pg import)
+    with validateBetPlacedEvent().
+
+  - Add indexer/src/handlers/bet-placed.js — handleBetPlaced() validates the
+    event then calls db.upsertBetPlaced(), using markets.id (not market_id)
+    and bets.created_at (not placed_at) throughout.
+
+  - Add indexer/src/router/registry.js — central dispatch() map wiring
+    BetPlaced → handleBetPlaced; unknown event types return null.
+
+  - Add 35 unit/integration-style tests (no live DB required):
+      • validateBetPlacedEvent rejects every invalid field shape
+      • handleBetPlaced delegates correctly, returns inserted:true/false
+      • SQL sequence: BEGIN / market upsert / bet insert / market UPDATE / COMMIT
+      • updated_at = NOW() present in every UPDATE markets statement
+      • Idempotent replay: UPDATE is skipped when rowCount = 0
+      • yes/no routing into total_yes / total_no
+      • ROLLBACK on error, no COMMIT
+      • getMarket returns row or null
+      • ETag: inserted:true first call, inserted:false on replay
+      • dispatch() routing and null returns
+
+  Closes [#1341](../../issues/1341)
+
+
+- [#818](../../issues/818) make database connection pool size configurable via DATABASE_POOL_SIZE ([`91ac58f`](../../commit/91ac58f14f1b1efa80b82caafc2992d092690d45))
 
 - [#747](../../issues/747) `get_events()` must cap `limit` to prevent CPU exhaustion ([`58139bf`](../../commit/58139bfb29c0e0cddc1af6f34af9566a4ccb5a11))
 
@@ -1331,6 +1373,8 @@ Closes [#1385](../../issues/1385)
 
 ### Documentation
 
+- Auto-update CHANGELOG.md [skip ci] ([`e2df638`](../../commit/e2df63891cf3d6f99fb0156483eb0acc3769afe5))
+
 - Auto-update CHANGELOG.md [skip ci] ([`fce3c09`](../../commit/fce3c098db32c006713bb9c91a6bfe9beefbec1f))
 
 - Auto-update CHANGELOG.md [skip ci] ([`2d3475f`](../../commit/2d3475fde469f7017faf951cf353ae0dff3b7e59))
@@ -1382,8 +1426,6 @@ Closes [#1385](../../issues/1385)
 - Auto-update CHANGELOG.md [skip ci] ([`f0df2e5`](../../commit/f0df2e57484a7099b2f969edb7afad5e702f3352))
 
 - Auto-update CHANGELOG.md [skip ci] ([`f99a2b6`](../../commit/f99a2b698f25598f3ffdfff68cc83766cb0f1620))
-
-- Auto-update CHANGELOG.md [skip ci] ([`2bc7b53`](../../commit/2bc7b53ba86e7a7a1689439ced05caeb2adc9ccd))
 
 - Auto-update CHANGELOG.md [skip ci] ([`ed7d5eb`](../../commit/ed7d5eb1acb88489d0caa551092eb4c7f8d31a6a))
 
@@ -1578,6 +1620,8 @@ Closes [#1195](../../issues/1195)
 - Auto-update CHANGELOG.md [skip ci] ([`dbc88a1`](../../commit/dbc88a16b9a22db110cef890e8ff377aa262f53c))
 
 - Auto-update CHANGELOG.md [skip ci] ([`861b291`](../../commit/861b29193901a0dd8da9ef533e52d9dc133c241d))
+
+- Auto-update CHANGELOG.md [skip ci] ([`2bc7b53`](../../commit/2bc7b53ba86e7a7a1689439ced05caeb2adc9ccd))
 
 - Auto-update CHANGELOG.md [skip ci] ([`4f33da4`](../../commit/4f33da42706c10acafb4e1a6c6e4ba0843430220))
 
