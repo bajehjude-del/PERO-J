@@ -1373,6 +1373,8 @@ Closes [#1385](../../issues/1385)
 
 ### Documentation
 
+- Auto-update CHANGELOG.md [skip ci] ([`f8fe23a`](../../commit/f8fe23aa880f080219c0be384dc9e0916f4cb63f))
+
 - Auto-update CHANGELOG.md [skip ci] ([`e2df638`](../../commit/e2df63891cf3d6f99fb0156483eb0acc3769afe5))
 
 - Auto-update CHANGELOG.md [skip ci] ([`fce3c09`](../../commit/fce3c098db32c006713bb9c91a6bfe9beefbec1f))
@@ -1622,6 +1624,34 @@ Closes [#1195](../../issues/1195)
 - Auto-update CHANGELOG.md [skip ci] ([`861b291`](../../commit/861b29193901a0dd8da9ef533e52d9dc133c241d))
 
 - Auto-update CHANGELOG.md [skip ci] ([`2bc7b53`](../../commit/2bc7b53ba86e7a7a1689439ced05caeb2adc9ccd))
+
+- Create Mainnet launch checklist and clean up stale root PR files ([`1bdb85e`](../../commit/1bdb85e81a91c389c7281464972f655f6bd6d17d))
+
+- Add docs/MAINNET_LAUNCH_CHECKLIST.md: 10-section go/no-go checklist
+    covering multisig 3-of-5 admin setup (§1), WASM hash verification with
+    exact CLI commands (§2), SEP-1 stellar.toml validation (§3), 24-hour
+    oracle soak test (§4), DB PITR drill with pg_restore verification (§5),
+    live contract invariant audit (§6), K8s deployment readiness (§7),
+    monitoring and alert drill (§8), final pre-launch smoke test (§9), and
+    three-role go/no-go sign-off table (§10)
+
+  - Add docs/RUNBOOK_INDEX.md: single-page index linking all active
+    operational runbooks (launch, backups, security, developer reference,
+    maintainer notes)
+
+  - Add indexer/src/handlers/README.md: pipeline walkthrough from
+    SorobanRpc.getEvents() through decoder.js, sac.js, scval.js, contract.js,
+    and db.upsertEvent(); documents ABI cache TTL, SAC detection, address
+    extraction, backfill pipeline, and how to add a new event handler
+
+  - Update README.md: add 'Runbooks & Operations' table linking
+    RUNBOOK_INDEX.md, MAINNET_LAUNCH_CHECKLIST.md, backup.md,
+    kubernetes-deployment.md, and SECURITY.md
+
+  - Remove PR_DESCRIPTION.md and pr-description-107.md: stale PR draft files
+    with no content not already captured in CHANGELOG.md and docs/backup.md;
+    all relative links in new/modified files verified
+
 
 - Auto-update CHANGELOG.md [skip ci] ([`4f33da4`](../../commit/4f33da42706c10acafb4e1a6c6e4ba0843430220))
 
@@ -2827,6 +2857,21 @@ Closes [#1382](../../issues/1382)
 Closes [#1303](../../issues/1303), Closes [#1305](../../issues/1305), Closes [#1306](../../issues/1306), Closes [#1307](../../issues/1307)
 
 
+- Add LRU eviction bounds and hit/miss metrics to abiCache.js and sep41Metadata.js ([`d5032a1`](../../commit/d5032a12fa9face52cc99e0ff96f4567fb38bba2))
+
+- Paginate market bettor queries ([`7845253`](../../commit/7845253eef0994772817d3c9123a54c728df99b8))
+
+- Add mv_leaderboard_ranks materialized view and refresh ([#1164](../../issues/1164)) ([`fee4ec7`](../../commit/fee4ec7958a1dff4cdc500acf1130554184ae2e2))
+
+- Configure connection pool sizing, idle timeouts, and connection recycling ([#989](../../issues/989)) ([`0a5a368`](../../commit/0a5a36859d6446ff8abc9de0dcfe839144096173))
+
+- Eliminate polling latency with push-based market streaming ([`98e9a8e`](../../commit/98e9a8e3f5a7f18333f445c12b1e8bca01301281))
+
+- Serve leaderboard from materialized view refreshed every 60s ([`2b406b4`](../../commit/2b406b4dce3bdfdbe65582ef57f4451b76bfc94d))
+
+Closes [#988](../../issues/988)
+
+
 - Add chunked ledger range fetching and SIGINT checkpoint flush to backfill.js ([`8425c98`](../../commit/8425c9861a2de10ef7d992c5b5ef0468bdb84200))
 
 - Add indexer/src/backfill.js with batched getEvents fetching:
@@ -2846,21 +2891,6 @@ Closes [#1303](../../issues/1303), Closes [#1305](../../issues/1305), Closes [#1
 
   - Add indexer/test/backfill.test.js: 27 tests covering all acceptance criteria
     (batched RPC calls, checkpoint resume without duplicates, per-batch flush)
-
-
-- Add LRU eviction bounds and hit/miss metrics to abiCache.js and sep41Metadata.js ([`d5032a1`](../../commit/d5032a12fa9face52cc99e0ff96f4567fb38bba2))
-
-- Paginate market bettor queries ([`7845253`](../../commit/7845253eef0994772817d3c9123a54c728df99b8))
-
-- Add mv_leaderboard_ranks materialized view and refresh ([#1164](../../issues/1164)) ([`fee4ec7`](../../commit/fee4ec7958a1dff4cdc500acf1130554184ae2e2))
-
-- Configure connection pool sizing, idle timeouts, and connection recycling ([#989](../../issues/989)) ([`0a5a368`](../../commit/0a5a36859d6446ff8abc9de0dcfe839144096173))
-
-- Eliminate polling latency with push-based market streaming ([`98e9a8e`](../../commit/98e9a8e3f5a7f18333f445c12b1e8bca01301281))
-
-- Serve leaderboard from materialized view refreshed every 60s ([`2b406b4`](../../commit/2b406b4dce3bdfdbe65582ef57f4451b76bfc94d))
-
-Closes [#988](../../issues/988)
 
 
 
