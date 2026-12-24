@@ -457,6 +457,16 @@ The decoder recognises SEP-41 token events (`transfer`, `mint`, `burn`) and form
 | [MANIFEST.md](MANIFEST.md) | Full project manifest |
 | [stellar.toml](stellar.toml) | SEP-1 compliant network info |
 
+## Runbooks & Operations
+
+| Document | Description |
+|----------|-------------|
+| [docs/RUNBOOK_INDEX.md](docs/RUNBOOK_INDEX.md) | Index of all operational runbooks |
+| [docs/MAINNET_LAUNCH_CHECKLIST.md](docs/MAINNET_LAUNCH_CHECKLIST.md) | Go/no-go checklist for Mainnet deployment |
+| [docs/backup.md](docs/backup.md) | PostgreSQL backup configuration and restore procedure |
+| [docs/kubernetes-deployment.md](docs/kubernetes-deployment.md) | Kubernetes manifest reference and deployment steps |
+| [SECURITY.md](SECURITY.md) | Admin model, transfer procedure, and indexer allowlist management |
+
 ---
 
 ## Database Backup & Point-in-Time Recovery
