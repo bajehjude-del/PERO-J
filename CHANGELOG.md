@@ -221,6 +221,48 @@ Closes [#1325](../../issues/1325)
 Closes [#1324](../../issues/1324)
 
 
+- Reconcile BetPlaced handler schema mismatch (market_id vs id, placed_at vs created_at) ([`fde46e7`](../../commit/fde46e7d1b7011ab776a48b746748e9c65643c6e))
+
+- Add migrations 0017–0021 creating markets(id, ...) and bets(created_at, ...)
+    with the canonical column names used by oracle/src/daemon.js and
+    indexer/src/drift-detector.js.  markets(market_id) and bets(placed_at) are
+    never created, so the failing column does not exist error cannot occur.
+
+  - Add db.upsertBetPlaced() — a single-transaction helper that:
+      • upserts markets(id) so the FK row always exists before the INSERT
+      • inserts into bets with ON CONFLICT ON CONSTRAINT uq_bets_tx_event DO NOTHING
+        making replay an atomic no-op
+      • increments markets.total_yes or total_no, bet_count, and sets
+        updated_at = NOW() only when the bet was genuinely new, so
+        computeWeakETag in api.js advances its ETag on every new bet
+
+  - Add db.getMarket(id) for oracle / drift-detector lookups.
+
+  - Add indexer/src/handlers/bet-placed-validate.js (pure, no pg import)
+    with validateBetPlacedEvent().
+
+  - Add indexer/src/handlers/bet-placed.js — handleBetPlaced() validates the
+    event then calls db.upsertBetPlaced(), using markets.id (not market_id)
+    and bets.created_at (not placed_at) throughout.
+
+  - Add indexer/src/router/registry.js — central dispatch() map wiring
+    BetPlaced → handleBetPlaced; unknown event types return null.
+
+  - Add 35 unit/integration-style tests (no live DB required):
+      • validateBetPlacedEvent rejects every invalid field shape
+      • handleBetPlaced delegates correctly, returns inserted:true/false
+      • SQL sequence: BEGIN / market upsert / bet insert / market UPDATE / COMMIT
+      • updated_at = NOW() present in every UPDATE markets statement
+      • Idempotent replay: UPDATE is skipped when rowCount = 0
+      • yes/no routing into total_yes / total_no
+      • ROLLBACK on error, no COMMIT
+      • getMarket returns row or null
+      • ETag: inserted:true first call, inserted:false on replay
+      • dispatch() routing and null returns
+
+  Closes [#1341](../../issues/1341)
+
+
 - [#1207](../../issues/1207) security: add input sanitization and length limits on market ([`2fc32ab`](../../commit/2fc32abbc58e9b76ba1774d0305908af7c8df3da))
 
 Closes [#1207](../../issues/1207)
@@ -260,6 +302,8 @@ Closes [#1201](../../issues/1201)
 
 Closes [#1200](../../issues/1200)
 
+
+- [#818](../../issues/818) make database connection pool size configurable via DATABASE_POOL_SIZE ([`91ac58f`](../../commit/91ac58f14f1b1efa80b82caafc2992d092690d45))
 
 - Harden staging deployment workflow ([`2e3ce9b`](../../commit/2e3ce9bc53f1ec9ed86a2fca572d6cdf549cce0a))
 
@@ -364,50 +408,6 @@ Closes [#993](../../issues/993)
   Closes [#1030](../../issues/1030)
   Closes [#1034](../../issues/1034)
 
-
-- Reconcile BetPlaced handler schema mismatch (market_id vs id, placed_at vs created_at) ([`fde46e7`](../../commit/fde46e7d1b7011ab776a48b746748e9c65643c6e))
-
-- Add migrations 0017–0021 creating markets(id, ...) and bets(created_at, ...)
-    with the canonical column names used by oracle/src/daemon.js and
-    indexer/src/drift-detector.js.  markets(market_id) and bets(placed_at) are
-    never created, so the failing column does not exist error cannot occur.
-
-  - Add db.upsertBetPlaced() — a single-transaction helper that:
-      • upserts markets(id) so the FK row always exists before the INSERT
-      • inserts into bets with ON CONFLICT ON CONSTRAINT uq_bets_tx_event DO NOTHING
-        making replay an atomic no-op
-      • increments markets.total_yes or total_no, bet_count, and sets
-        updated_at = NOW() only when the bet was genuinely new, so
-        computeWeakETag in api.js advances its ETag on every new bet
-
-  - Add db.getMarket(id) for oracle / drift-detector lookups.
-
-  - Add indexer/src/handlers/bet-placed-validate.js (pure, no pg import)
-    with validateBetPlacedEvent().
-
-  - Add indexer/src/handlers/bet-placed.js — handleBetPlaced() validates the
-    event then calls db.upsertBetPlaced(), using markets.id (not market_id)
-    and bets.created_at (not placed_at) throughout.
-
-  - Add indexer/src/router/registry.js — central dispatch() map wiring
-    BetPlaced → handleBetPlaced; unknown event types return null.
-
-  - Add 35 unit/integration-style tests (no live DB required):
-      • validateBetPlacedEvent rejects every invalid field shape
-      • handleBetPlaced delegates correctly, returns inserted:true/false
-      • SQL sequence: BEGIN / market upsert / bet insert / market UPDATE / COMMIT
-      • updated_at = NOW() present in every UPDATE markets statement
-      • Idempotent replay: UPDATE is skipped when rowCount = 0
-      • yes/no routing into total_yes / total_no
-      • ROLLBACK on error, no COMMIT
-      • getMarket returns row or null
-      • ETag: inserted:true first call, inserted:false on replay
-      • dispatch() routing and null returns
-
-  Closes [#1341](../../issues/1341)
-
-
-- [#818](../../issues/818) make database connection pool size configurable via DATABASE_POOL_SIZE ([`91ac58f`](../../commit/91ac58f14f1b1efa80b82caafc2992d092690d45))
 
 - [#747](../../issues/747) `get_events()` must cap `limit` to prevent CPU exhaustion ([`58139bf`](../../commit/58139bfb29c0e0cddc1af6f34af9566a4ccb5a11))
 
@@ -1375,6 +1375,8 @@ Closes [#1385](../../issues/1385)
 
 ### Documentation
 
+- Auto-update CHANGELOG.md [skip ci] ([`9720c76`](../../commit/9720c767e025a60be6fd5734edb2291d0a70ef85))
+
 - Auto-update CHANGELOG.md [skip ci] ([`4ace2eb`](../../commit/4ace2ebba34e363658b704dad90f07d5e5d8f7c0))
 
 - Auto-update CHANGELOG.md [skip ci] ([`000f56f`](../../commit/000f56ff950fb7335f030a149a6bfc175de907a4))
@@ -1434,6 +1436,36 @@ Closes [#1385](../../issues/1385)
 - Auto-update CHANGELOG.md [skip ci] ([`f0df2e5`](../../commit/f0df2e57484a7099b2f969edb7afad5e702f3352))
 
 - Auto-update CHANGELOG.md [skip ci] ([`f99a2b6`](../../commit/f99a2b698f25598f3ffdfff68cc83766cb0f1620))
+
+- Auto-update CHANGELOG.md [skip ci] ([`2bc7b53`](../../commit/2bc7b53ba86e7a7a1689439ced05caeb2adc9ccd))
+
+- Create Mainnet launch checklist and clean up stale root PR files ([`1bdb85e`](../../commit/1bdb85e81a91c389c7281464972f655f6bd6d17d))
+
+- Add docs/MAINNET_LAUNCH_CHECKLIST.md: 10-section go/no-go checklist
+    covering multisig 3-of-5 admin setup (§1), WASM hash verification with
+    exact CLI commands (§2), SEP-1 stellar.toml validation (§3), 24-hour
+    oracle soak test (§4), DB PITR drill with pg_restore verification (§5),
+    live contract invariant audit (§6), K8s deployment readiness (§7),
+    monitoring and alert drill (§8), final pre-launch smoke test (§9), and
+    three-role go/no-go sign-off table (§10)
+
+  - Add docs/RUNBOOK_INDEX.md: single-page index linking all active
+    operational runbooks (launch, backups, security, developer reference,
+    maintainer notes)
+
+  - Add indexer/src/handlers/README.md: pipeline walkthrough from
+    SorobanRpc.getEvents() through decoder.js, sac.js, scval.js, contract.js,
+    and db.upsertEvent(); documents ABI cache TTL, SAC detection, address
+    extraction, backfill pipeline, and how to add a new event handler
+
+  - Update README.md: add 'Runbooks & Operations' table linking
+    RUNBOOK_INDEX.md, MAINNET_LAUNCH_CHECKLIST.md, backup.md,
+    kubernetes-deployment.md, and SECURITY.md
+
+  - Remove PR_DESCRIPTION.md and pr-description-107.md: stale PR draft files
+    with no content not already captured in CHANGELOG.md and docs/backup.md;
+    all relative links in new/modified files verified
+
 
 - Auto-update CHANGELOG.md [skip ci] ([`ed7d5eb`](../../commit/ed7d5eb1acb88489d0caa551092eb4c7f8d31a6a))
 
@@ -1628,36 +1660,6 @@ Closes [#1195](../../issues/1195)
 - Auto-update CHANGELOG.md [skip ci] ([`dbc88a1`](../../commit/dbc88a16b9a22db110cef890e8ff377aa262f53c))
 
 - Auto-update CHANGELOG.md [skip ci] ([`861b291`](../../commit/861b29193901a0dd8da9ef533e52d9dc133c241d))
-
-- Auto-update CHANGELOG.md [skip ci] ([`2bc7b53`](../../commit/2bc7b53ba86e7a7a1689439ced05caeb2adc9ccd))
-
-- Create Mainnet launch checklist and clean up stale root PR files ([`1bdb85e`](../../commit/1bdb85e81a91c389c7281464972f655f6bd6d17d))
-
-- Add docs/MAINNET_LAUNCH_CHECKLIST.md: 10-section go/no-go checklist
-    covering multisig 3-of-5 admin setup (§1), WASM hash verification with
-    exact CLI commands (§2), SEP-1 stellar.toml validation (§3), 24-hour
-    oracle soak test (§4), DB PITR drill with pg_restore verification (§5),
-    live contract invariant audit (§6), K8s deployment readiness (§7),
-    monitoring and alert drill (§8), final pre-launch smoke test (§9), and
-    three-role go/no-go sign-off table (§10)
-
-  - Add docs/RUNBOOK_INDEX.md: single-page index linking all active
-    operational runbooks (launch, backups, security, developer reference,
-    maintainer notes)
-
-  - Add indexer/src/handlers/README.md: pipeline walkthrough from
-    SorobanRpc.getEvents() through decoder.js, sac.js, scval.js, contract.js,
-    and db.upsertEvent(); documents ABI cache TTL, SAC detection, address
-    extraction, backfill pipeline, and how to add a new event handler
-
-  - Update README.md: add 'Runbooks & Operations' table linking
-    RUNBOOK_INDEX.md, MAINNET_LAUNCH_CHECKLIST.md, backup.md,
-    kubernetes-deployment.md, and SECURITY.md
-
-  - Remove PR_DESCRIPTION.md and pr-description-107.md: stale PR draft files
-    with no content not already captured in CHANGELOG.md and docs/backup.md;
-    all relative links in new/modified files verified
-
 
 - Auto-update CHANGELOG.md [skip ci] ([`4f33da4`](../../commit/4f33da42706c10acafb4e1a6c6e4ba0843430220))
 
@@ -2867,19 +2869,6 @@ Closes [#1303](../../issues/1303), Closes [#1305](../../issues/1305), Closes [#1
 
 - Add LRU eviction bounds and hit/miss metrics to abiCache.js and sep41Metadata.js ([`d5032a1`](../../commit/d5032a12fa9face52cc99e0ff96f4567fb38bba2))
 
-- Paginate market bettor queries ([`7845253`](../../commit/7845253eef0994772817d3c9123a54c728df99b8))
-
-- Add mv_leaderboard_ranks materialized view and refresh ([#1164](../../issues/1164)) ([`fee4ec7`](../../commit/fee4ec7958a1dff4cdc500acf1130554184ae2e2))
-
-- Configure connection pool sizing, idle timeouts, and connection recycling ([#989](../../issues/989)) ([`0a5a368`](../../commit/0a5a36859d6446ff8abc9de0dcfe839144096173))
-
-- Eliminate polling latency with push-based market streaming ([`98e9a8e`](../../commit/98e9a8e3f5a7f18333f445c12b1e8bca01301281))
-
-- Serve leaderboard from materialized view refreshed every 60s ([`2b406b4`](../../commit/2b406b4dce3bdfdbe65582ef57f4451b76bfc94d))
-
-Closes [#988](../../issues/988)
-
-
 - Add chunked ledger range fetching and SIGINT checkpoint flush to backfill.js ([`8425c98`](../../commit/8425c9861a2de10ef7d992c5b5ef0468bdb84200))
 
 - Add indexer/src/backfill.js with batched getEvents fetching:
@@ -2899,6 +2888,19 @@ Closes [#988](../../issues/988)
 
   - Add indexer/test/backfill.test.js: 27 tests covering all acceptance criteria
     (batched RPC calls, checkpoint resume without duplicates, per-batch flush)
+
+
+- Paginate market bettor queries ([`7845253`](../../commit/7845253eef0994772817d3c9123a54c728df99b8))
+
+- Add mv_leaderboard_ranks materialized view and refresh ([#1164](../../issues/1164)) ([`fee4ec7`](../../commit/fee4ec7958a1dff4cdc500acf1130554184ae2e2))
+
+- Configure connection pool sizing, idle timeouts, and connection recycling ([#989](../../issues/989)) ([`0a5a368`](../../commit/0a5a36859d6446ff8abc9de0dcfe839144096173))
+
+- Eliminate polling latency with push-based market streaming ([`98e9a8e`](../../commit/98e9a8e3f5a7f18333f445c12b1e8bca01301281))
+
+- Serve leaderboard from materialized view refreshed every 60s ([`2b406b4`](../../commit/2b406b4dce3bdfdbe65582ef57f4451b76bfc94d))
+
+Closes [#988](../../issues/988)
 
 
 
@@ -3385,6 +3387,8 @@ Add four hardened operational scripts with --dry-run, Mainnet guard, structured
 ### Simple
 
 - Batch fix 4 issues ([`a77c28d`](../../commit/a77c28d1f72875396d5aa7eaab07a8ec3d33ad33))
+
+- Batch fix 3 issues ([`b368689`](../../commit/b368689ae5bf33b27a0f1d18fa4443b96acf309f))
 
 - Batch fix 3 issues ([`56b9c14`](../../commit/56b9c14da5ba4eda35acbc4fd687ede84a726c14))
 
