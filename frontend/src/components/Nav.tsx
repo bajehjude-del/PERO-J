@@ -65,11 +65,43 @@ export default function Nav() {
   const expectedNetwork = import.meta.env.VITE_NETWORK_PASSPHRASE?.includes("Test") ? "Testnet" : "Mainnet";
 
   return (
-    <>
-      <header className="nav-header">
-        <div className="nav-bar">
-          <NavLink to="/" style={{ fontWeight: 700, fontSize: 18, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 6 }}>
-            ⬡ Soroban Explorer
+    <header className="nav-header">
+      <div className="nav-bar">
+        <NavLink
+          to="/"
+          onClick={() => setMenuOpen(false)}
+          style={({ isActive }) => ({
+            fontWeight: 700,
+            fontSize: 16,
+            whiteSpace: "nowrap",
+            color: isActive ? "var(--accent)" : "inherit",
+            borderBottom: isActive ? "2px solid var(--accent)" : "none",
+            paddingBottom: isActive ? "4px" : "0px",
+          })}
+        >
+          ⬡ Soroban Explorer
+        </NavLink>
+        <button
+          type="button"
+          className="nav-toggle"
+          aria-label="Toggle navigation menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((o) => !o)}
+        >
+          ☰
+        </button>
+        <nav className={`nav-links${menuOpen ? " open" : ""}`}>
+          <NavLink to="/disputes" onClick={() => setMenuOpen(false)} style={({ isActive }) => linkStyle(isActive)}>
+            Disputes
+          </NavLink>
+          <NavLink to="/markets" onClick={() => setMenuOpen(false)} style={({ isActive }) => linkStyle(isActive)}>
+            Markets
+          </NavLink>
+          <NavLink to="/profile" onClick={() => setMenuOpen(false)} style={({ isActive }) => linkStyle(isActive)}>
+            Profile
+          </NavLink>
+          <NavLink to="/contracts" onClick={() => setMenuOpen(false)} style={({ isActive }) => linkStyle(isActive)}>
+            Contracts
           </NavLink>
           <button
             type="button"
