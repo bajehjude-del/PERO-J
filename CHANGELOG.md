@@ -285,6 +285,8 @@ Closes [#1197](../../issues/1197)
 Closes [#1196](../../issues/1196)
 
 
+- Add SettingsPage RPC/network configuration validation and ErrorBoundary telemetry ([`c9952c3`](../../commit/c9952c325ac6489428181f7afe94c7e5ffd43697))
+
 - Add full jitter backoff to Soroban RPC retries ([`fea638f`](../../commit/fea638fd26eea96d91de73c8a386130c74b9554c))
 
 Closes [#938](../../issues/938)
@@ -1308,6 +1310,8 @@ Closes [#1385](../../issues/1385)
 
 
 ### Documentation
+
+- Auto-update CHANGELOG.md [skip ci] ([`ab326c9`](../../commit/ab326c9a403d0dd2eda4379b2c855717aea116c4))
 
 - Auto-update CHANGELOG.md [skip ci] ([`22ec6aa`](../../commit/22ec6aa9066ddb1035f0dc1b1d69675c73429ae4))
 
