@@ -8,6 +8,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Bug Fixes
 
+- Accessible sortable tables ([#1331](../../issues/1331)) ([`ff907ee`](../../commit/ff907ee20b7f1db86d19fdfd9c9f254ada58a40e))
+
 - Gate challenge action by state and add bet slip to market page ([`5572931`](../../commit/557293163f1ca5b1b31800d2881757b18e205bb3))
 
 - Invalidate distinct functions cache across replicas ([`742b133`](../../commit/742b13310f594a10fce6c72b5fd7e043547eb5cb))
@@ -1372,6 +1374,8 @@ Closes [#1385](../../issues/1385)
 
 
 ### Documentation
+
+- Auto-update CHANGELOG.md [skip ci] ([`4ace2eb`](../../commit/4ace2ebba34e363658b704dad90f07d5e5d8f7c0))
 
 - Auto-update CHANGELOG.md [skip ci] ([`000f56f`](../../commit/000f56ff950fb7335f030a149a6bfc175de907a4))
 
