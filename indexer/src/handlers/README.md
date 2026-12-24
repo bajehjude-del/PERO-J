@@ -1,80 +1,136 @@
-# Indexer Event-Handling Pipeline
+# Event Handlers
 
-This document describes how a raw Soroban RPC event travels from the network through decoding, address extraction, on-chain submission, and database persistence.
+This directory contains specialized handlers for processing specific Soroban contract events that require database state updates beyond basic event logging.
 
-## Pipeline overview
+## Overview
 
+The indexer automatically invokes these handlers when processing events with matching function names:
+
+- **claim** → `handleClaim()` - Records payout claims and updates user balances
+- **fee_withdrawn** → `handleFeeWithdrawn()` - Records fee withdrawals and deducts from balances
+- **reward_points** → `handleRewardPoints()` - Records loyalty reward points
+
+## Handler Architecture
+
+Each handler:
+1. Receives a decoded event from the main indexer loop
+2. Validates event structure and extracts relevant data
+3. Performs database operations (inserts records, updates balances)
+4. Logs the operation for monitoring
+
+Handlers are fault-tolerant - errors are logged but don't stop the indexer from processing subsequent events.
+
+## Database Schema
+
+Handlers interact with these tables (created by migration #7):
+
+### `user_balances`
+Tracks user balances per contract
+- `address` (TEXT) - User's Stellar address
+- `contract_id` (TEXT) - Contract address
+- `balance` (NUMERIC) - Current balance
+- `updated_at` (TIMESTAMPTZ) - Last update timestamp
+
+### `claims`
+Records payout claim events
+- `id` (BIGSERIAL) - Unique claim ID
+- `address` (TEXT) - User's address
+- `contract_id` (TEXT) - Contract address
+- `market_id` (TEXT) - Optional market identifier
+- `amount` (NUMERIC) - Claimed amount
+- `status` (TEXT) - Claim status (e.g., 'completed', 'pending')
+- `event_seq` (BIGINT) - Associated event sequence
+- `ledger` (BIGINT) - Ledger number
+- `tx_hash` (TEXT) - Transaction hash
+
+### `fees`
+Records fee withdrawal events
+- `id` (BIGSERIAL) - Unique fee ID
+- `address` (TEXT) - User's address
+- `contract_id` (TEXT) - Contract address
+- `fee_type` (TEXT) - Fee category (e.g., 'protocol', 'withdraw', 'trade')
+- `amount` (NUMERIC) - Fee amount
+- `event_seq` (BIGINT) - Associated event sequence
+- `ledger` (BIGINT) - Ledger number
+- `tx_hash` (TEXT) - Transaction hash
+
+### `rewards`
+Records loyalty reward point events
+- `id` (BIGSERIAL) - Unique reward ID
+- `address` (TEXT) - User's address
+- `contract_id` (TEXT) - Contract address
+- `points` (NUMERIC) - Reward points earned
+- `reason` (TEXT) - Optional reason (e.g., 'trade', 'stake', 'referral')
+- `event_seq` (BIGINT) - Associated event sequence
+- `ledger` (BIGINT) - Ledger number
+- `tx_hash` (TEXT) - Transaction hash
+
+## Event Structure
+
+Handlers expect decoded events with this structure:
+
+```javascript
+{
+  contract_id: "CAAAA...",      // Contract address (strkey)
+  function: "claim",             // Event function name
+  raw_topics: [                  // Decoded event topics
+    "claim",                     //   [0] function name
+    "GAAAA...",                  //   [1] user address
+    "market_001"                 //   [2] optional context (market_id, fee_type, reason)
+  ],
+  raw_data: '{"amount":"1000"}', // Stringified JSON event data
+  ledger: 12345,                 // Ledger sequence number
+  tx_hash: "abc...",             // Transaction hash
+  seq: 1                         // Event database sequence (optional)
+}
 ```
-SorobanRpc.getEvents()
-        │
-        ▼
-  isExplorerUpdateEvent()?
-  ├─ yes → evictContractMeta(contractId)   [invalidate ABI cache]
-  └─ no  ──────────────────────────────────────────────────────┐
-                                                               │
-        ▼                                                      │
-   decode(ev)   [decoder.js]                                   │
-   ├─ scValToJs(topic[])  → fnName, args                       │
-   ├─ scValToJs(value)    → data                               │
-   ├─ db.getContractMeta(contractId)  [LRU-cached, 60 s TTL]  │
-   ├─ detectSac(contractId)           [sac.js]                 │
-   └─ buildDescription / genericDescription                    │
-                                                               │
-        ▼                                                      │
-   extractAddresses([topics, data])  [index.js / backfill.js] │
-   └─ collect G… strkeys for wallet-event index               │
-                                                               │
-        ▼                                                      │
-   submitEvent(decoded)   [contract.js]                        │
-   └─ optional: writes decoded event to on-chain ExplorerContract
-      returns onchain_seq, or null on failure / disabled       │
-                                                               │
-        ▼                                                      │
-   db.upsertEvent(decoded)  [db.js]                            │
-   └─ INSERT … ON CONFLICT DO NOTHING  (idempotent)           ◄┘
+
+## Adding New Handlers
+
+To add a new event handler:
+
+1. Create a new file: `indexer/src/handlers/yourEvent.js`
+2. Export a handler function: `export async function handleYourEvent(decodedEvent) { ... }`
+3. Add the export to `indexer/src/handlers/index.js`
+4. Wire it into the indexer in `indexer/src/index.js`:
+   ```javascript
+   switch (decoded.function) {
+     case "your_event":
+       await handleYourEvent(decoded);
+       break;
+   }
+   ```
+5. Optionally add a human-readable description in `indexer/src/decoder.js`
+
+## Testing
+
+Run the integration tests to verify handler behavior:
+
+```bash
+cd indexer
+node src/handlers/handlers.test.js
 ```
 
-## Modules
+The test suite verifies:
+- Claims update user balances and record claim status
+- Fee withdrawals deduct from balances and prevent negative balances
+- Reward points accumulate correctly
 
-### `decoder.js`
+## Monitoring
 
-Converts a raw `SorobanRpc` event object into a `DecodedEvent` record.
+Handlers log their operations to stdout:
+- Successful operations: `[handleClaim] Processed claim #123 for GAAAA...: 1000 on CAAAA...`
+- Errors: `[handleClaim] Error processing claim event: <error message>`
 
-- **Topic decoding:** calls `scValToJs(topic)` for each XDR `ScVal` topic. The first topic is taken as the function name.
-- **ABI lookup:** fetches `ContractMeta` from the database via `db.getContractMeta`. Positive results are cached with a 60-second LRU TTL; negative (not-registered) results are cached for 2 seconds so newly registered contracts are discovered quickly.
-- **SAC detection:** `detectSac` checks whether the contract is a Stellar Asset Contract and, if so, substitutes the asset code as the contract display label.
-- **Description generation:** `buildDescription` handles known function names (`swap`, `transfer`, `mint`, `burn`, `stake`, etc.) with explicit argument formatting. Unknown function names fall back to `genericDescription`, which sanitises and truncates argument values before including them in the output string.
-- **Address extraction:** `extractAddresses` walks the decoded topics and data, collecting all 56-character `G…` Stellar public keys for the `event_addresses` GIN-indexed column.
+Monitor these logs to track handler execution and troubleshoot issues.
 
-### `sac.js`
+## Error Handling
 
-Detects whether a contract address is a Stellar Asset Contract (SAC) for a known classic asset. The SAC map is loaded at startup from environment variables and can be reloaded on `SIGHUP` via `reloadSacMap()`.
+Handlers include multiple layers of error handling:
 
-### `scval.js`
+1. **Validation**: Check for required fields before processing
+2. **Parsing**: Safely parse JSON data with try/catch
+3. **Database**: Catch and log database errors
+4. **Isolation**: Errors don't stop the indexer from processing other events
 
-Converts Soroban `ScVal` XDR values to native JavaScript types. Handles all primitive and composite types: booleans, integers (including 64-bit and 128-bit values via `BigInt`), strings, bytes, symbols, addresses, vectors, maps, and structs.
-
-### `contract.js`
-
-Optionally submits a decoded event to the on-chain `ExplorerContract` via `soroban contract invoke`. Returns the on-chain `EventSeq` number on success, or `null` when submission is disabled (no `SOROBAN_EXPLORER_CONTRACT_ID` / `SOROBAN_EXPLORER_ADMIN_SECRET`) or fails. Failures are logged as warnings and never propagate to the main indexer loop.
-
-### `db.js` — event persistence
-
-`db.upsertEvent` writes a `DecodedEvent` to the `events` table using `INSERT … ON CONFLICT DO NOTHING`, making re-indexing and restarts idempotent. The `event_addresses` column is indexed with GIN for fast wallet-event lookups.
-
-## Backfill pipeline
-
-Historical event ingestion uses the same decode/persist pipeline via `backfill.js`. The key difference is that `runBackfill` issues one `getEvents` RPC call per batch of ledgers (default 100) rather than one call per ledger, then checkpoints progress in `indexer_state` after each committed batch.
-
-See [`../backfill.js`](../backfill.js) for the full implementation and [`../../../docs/MAINNET_LAUNCH_CHECKLIST.md`](../../../docs/MAINNET_LAUNCH_CHECKLIST.md) for pre-launch verification steps.
-
-## Adding a new event handler
-
-To handle a new function name with a custom description:
-
-1. Add a `case` for the function name in the `buildDescription` switch in `decoder.js`.
-2. Destructure the expected topic arguments and `data` value.
-3. Return a human-readable string.
-4. Add a test in `test/decoder.test.js` covering the new case.
-
-No other files need to change for a new function name.
+If a handler fails, the event is still persisted to the `events` table, but the specialized state updates (balances, claims, etc.) are not applied.

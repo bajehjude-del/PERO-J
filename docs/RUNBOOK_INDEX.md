@@ -1,39 +1,50 @@
 # Runbook Index
 
-Operational runbooks and reference documents for the PERO-J Soroban Smart Block Explorer.
+This index maps every active operational alert to the runbook that contains its
+step-by-step recovery procedure. On-call engineers should open the linked
+runbook as soon as an alert fires.
 
----
+| Alert | Runbook |
+| --- | --- |
+| `IndexerStalled` | [INDEXER_RUNBOOK.md](./INDEXER_RUNBOOK.md) |
+| `MarketStuck` | [ORACLE_RUNBOOK.md](./ORACLE_RUNBOOK.md) |
+| `LeaderboardDrift` | [LEADERBOARD_REBUILD_RUNBOOK.md](./LEADERBOARD_REBUILD_RUNBOOK.md) |
+| `RPCHighErrorRate` | [ORACLE_ADAPTER_FRESHNESS.md](./ORACLE_ADAPTER_FRESHNESS.md) |
+| `TLSCertificateExpiringSoon` | [TLS_CERTIFICATE_RUNBOOK.md](./TLS_CERTIFICATE_RUNBOOK.md) |
+| `TLSCertificateRenewalFailed` | [TLS_CERTIFICATE_RUNBOOK.md](./TLS_CERTIFICATE_RUNBOOK.md) |
 
-## Launch & deployment
+## Verification Commands
 
-| Document | Description |
-|----------|-------------|
-| [MAINNET_LAUNCH_CHECKLIST.md](MAINNET_LAUNCH_CHECKLIST.md) | Go/no-go checklist: multisig setup, WASM hash verification, SEP-1 validation, DB PITR drill, alert drill, and final sign-off |
-| [kubernetes-deployment.md](kubernetes-deployment.md) | K8s manifest structure, environment configuration, health probes, and `kubectl apply` walkthrough |
 
-## Data & backups
+| Prometheus Alert Name | Target Service | Severity | Markdown Runbook | Verification Command | Remediation Script |
+|---|---|---|---|---|---|
+| **`IndexerStalled`** | `indexer` | `Critical` | [INDEXER_RUNBOOK.md](INDEXER_RUNBOOK.md) | `curl -s http://localhost:3001/api/health` | [`scripts/remediation/restart_indexer.sh`](../scripts/remediation/restart_indexer.sh) |
+| **`MarketStuck`** / `MarketStuckInUnresolved` | `oracle` | `Critical` | [ORACLE_RUNBOOK.md](ORACLE_RUNBOOK.md) | `curl -s http://localhost:3001/api/markets?status=open&expired=true` | [`scripts/remediation/resolve_stuck_market.sh`](../scripts/remediation/resolve_stuck_market.sh) |
+| **`LeaderboardDrift`** | `indexer` / `db` | `High` | [LEADERBOARD_REBUILD_RUNBOOK.md](LEADERBOARD_REBUILD_RUNBOOK.md) | `curl -s http://localhost:3001/api/leaderboard/status` | [`scripts/remediation/rebuild_leaderboard.sh`](../scripts/remediation/rebuild_leaderboard.sh) |
+| **`RPCHighErrorRate`** | `rpc-adapter` | `High` | [ORACLE_ADAPTER_FRESHNESS.md](ORACLE_ADAPTER_FRESHNESS.md) | `curl -s -X POST $RPC_URL -d '{"method":"getHealth"}'` | [`scripts/remediation/switch_rpc_provider.sh`](../scripts/remediation/switch_rpc_provider.sh) |
+| **`CouncilVoteStalled`** | `governance` | `High` | [COUNCIL_RUNBOOK.md](COUNCIL_RUNBOOK.md) | `curl -s http://localhost:3001/api/disputes?status=escalated` | N/A (Governance Quorum Notification) |
+| **`BackupFailed`** / `PITRRestoreTestFailed` | `db` / `backup` | `Critical` | [backup.md](backup.md) | `./scripts/backup-restore-test.sh` | [`scripts/backup.sh`](../scripts/backup.sh) |
+| **`TLSCertificateExpiringSoon`** | `tls` / `ingress` | `Warning` | [TLS_CERTIFICATE_RUNBOOK.md](TLS_CERTIFICATE_RUNBOOK.md) | `./scripts/check-tls-expiry.sh` | N/A (cert-manager / certbot renewal) |
+| **`TLSCertificateRenewalFailed`** | `tls` / `ingress` | `Critical` | [TLS_CERTIFICATE_RUNBOOK.md](TLS_CERTIFICATE_RUNBOOK.md) | `kubectl describe certificate -A` | N/A (cert-manager / certbot renewal) |
 
-| Document | Description |
-|----------|-------------|
-| [backup.md](backup.md) | PostgreSQL backup via `scripts/backup.sh`: configuration, cron schedule, restore procedure, and cloud provider options |
 
-## Security & access control
+```bash
+# Confirm which alerts are currently firing
+curl -s http://localhost:9090/api/v1/alerts | jq '.data.alerts[] | {name: .labels.alertname, state: .state}'
 
-| Document | Description |
-|----------|-------------|
-| [../SECURITY.md](../SECURITY.md) | Admin model, `transfer_admin` auth envelope, emergency recovery when admin key is lost, indexer allowlist management |
+# IndexerStalled: check indexer progress
+curl -s http://localhost:9090/api/v1/query \
+  --data-urlencode 'query=indexer_last_processed_ledger' | jq '.data.result'
 
-## Developer reference
+# TLS alerts: check certificate expiry for all monitored hosts
+./scripts/check-tls-expiry.sh
 
-| Document | Description |
-|----------|-------------|
-| [register-contract.md](register-contract.md) | How to register a Soroban contract in the ABI registry (REST API and CLI) |
-| [rest-api.md](rest-api.md) | REST API endpoint reference (`/api/events`, `/api/contracts`, `/api/wallet`, `/health`, `/api/tokens`) |
-| [abi-schema.md](abi-schema.md) | ABI schema reference: `Function`, `Event`, `Param`, and all `ParamKind` values |
-| [../indexer/src/handlers/README.md](../indexer/src/handlers/README.md) | Indexer event-handling pipeline: decode → extract → submit → persist |
+# Verify every runbook_url referenced by alert rules exists in docs/
+grep -rhoE 'runbook_url: *[^ ]+' infra/monitoring/alerts/*.yml \
+  | sed -E 's/.*runbook_url: *//; s/["'"'"']//g' \
+  | sort -u \
+  | while read -r url; do
+      path="docs/${url##*/}"
+      [ -f "$path" ] && echo "OK   $path" || echo "MISS $path"
+    done
 
-## Maintainer notes
-
-| Document | Description |
-|----------|-------------|
-| [maintainer-notes/](maintainer-notes/) | Per-contributor architecture notes and design decisions |
