@@ -1331,6 +1331,8 @@ Closes [#1385](../../issues/1385)
 
 ### Documentation
 
+- Auto-update CHANGELOG.md [skip ci] ([`fce3c09`](../../commit/fce3c098db32c006713bb9c91a6bfe9beefbec1f))
+
 - Auto-update CHANGELOG.md [skip ci] ([`2d3475f`](../../commit/2d3475fde469f7017faf951cf353ae0dff3b7e59))
 
 - Auto-update CHANGELOG.md [skip ci] ([`ab326c9`](../../commit/ab326c9a403d0dd2eda4379b2c855717aea116c4))
@@ -2819,6 +2821,25 @@ Closes [#988](../../issues/988)
 
 
 ### Refactoring
+
+- Remove duplicate parimutuel place_bet pool logic from ExplorerContract ([`0aeea37`](../../commit/0aeea3717a378bf9059eaf973022db2d2d646c97))
+
+Closes [#1289](../../issues/1289)
+
+  ExplorerContract never contained unescrowed place_bet, compute_odds,
+  get_odds, or get_pool / MarketPool methods. Add a module-level doc
+  comment and DataKey section comment that make this boundary explicit and
+  machine-searchable:
+
+  - ExplorerContract scope: ABI registry, decoded event log, indexer
+    allowlist, council config (admin).
+  - Out of scope: all parimutuel betting, odds, staking, and market
+    lifecycle — those live exclusively in contracts/market (MarketContract).
+
+  This prevents future contributors from accidentally re-adding betting
+  entry points to the explorer WASM and ensures oracle/frontend integrations
+  are directed to the correct contract
+
 
 - Pluggable adapters with built-in rate limiting ([`fc02119`](../../commit/fc021195f570a744b26896d26daaad73a7798cac))
 
