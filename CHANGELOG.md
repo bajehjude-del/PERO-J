@@ -197,6 +197,28 @@ Closes [#1329](../../issues/1329)
 Closes [#1328](../../issues/1328)
 
 
+- Add SettingsPage RPC/network configuration validation and ErrorBoundary telemetry ([`c9952c3`](../../commit/c9952c325ac6489428181f7afe94c7e5ffd43697))
+
+- [#1327](../../issues/1327) feat(frontend): add slippage tolerance selector and price-imp ([`a1ac8e6`](../../commit/a1ac8e6abb45c0c446f9191fc0129d5b02eb19ee))
+
+Closes [#1327](../../issues/1327)
+
+
+- [#1326](../../issues/1326) fix(frontend): add exponential backoff reconnection and clean ([`373cd51`](../../commit/373cd51a7c71f425aefec50b39ac2e7908c89102))
+
+Closes [#1326](../../issues/1326)
+
+
+- [#1325](../../issues/1325) fix(frontend): enforce network mismatch warning between conne ([`9e66706`](../../commit/9e66706e3a62ff7759bd548e1019ee105e100bba))
+
+Closes [#1325](../../issues/1325)
+
+
+- [#1324](../../issues/1324) perf(frontend): lazy-load route pages with React.lazy and Sus ([`da9e977`](../../commit/da9e9775455d94662007d5173c58feaa86bf0ec5))
+
+Closes [#1324](../../issues/1324)
+
+
 - [#1207](../../issues/1207) security: add input sanitization and length limits on market ([`2fc32ab`](../../commit/2fc32abbc58e9b76ba1774d0305908af7c8df3da))
 
 Closes [#1207](../../issues/1207)
@@ -284,8 +306,6 @@ Closes [#1197](../../issues/1197)
 
 Closes [#1196](../../issues/1196)
 
-
-- Add SettingsPage RPC/network configuration validation and ErrorBoundary telemetry ([`c9952c3`](../../commit/c9952c325ac6489428181f7afe94c7e5ffd43697))
 
 - Add full jitter backoff to Soroban RPC retries ([`fea638f`](../../commit/fea638fd26eea96d91de73c8a386130c74b9554c))
 
@@ -1310,6 +1330,8 @@ Closes [#1385](../../issues/1385)
 
 
 ### Documentation
+
+- Auto-update CHANGELOG.md [skip ci] ([`2d3475f`](../../commit/2d3475fde469f7017faf951cf353ae0dff3b7e59))
 
 - Auto-update CHANGELOG.md [skip ci] ([`ab326c9`](../../commit/ab326c9a403d0dd2eda4379b2c855717aea116c4))
 
