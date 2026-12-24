@@ -1373,6 +1373,8 @@ Closes [#1385](../../issues/1385)
 
 ### Documentation
 
+- Auto-update CHANGELOG.md [skip ci] ([`000f56f`](../../commit/000f56ff950fb7335f030a149a6bfc175de907a4))
+
 - Auto-update CHANGELOG.md [skip ci] ([`f8fe23a`](../../commit/f8fe23aa880f080219c0be384dc9e0916f4cb63f))
 
 - Auto-update CHANGELOG.md [skip ci] ([`e2df638`](../../commit/e2df63891cf3d6f99fb0156483eb0acc3769afe5))
@@ -1973,6 +1975,8 @@ Closes [#1195](../../issues/1195)
 
 
 ### Features
+
+- Council governance voting panel ([#1330](../../issues/1330)) ([`14ee530`](../../commit/14ee5304db9244e0cf9c6dcedbbf6cf4f5a0adfc))
 
 - Add structured JSON request logging with X-Request-ID correlation ([`03816bd`](../../commit/03816bd3337537f69f4371925b9029872e4a000a))
 
