@@ -35,7 +35,7 @@ export default function Nav() {
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const nav = useNavigate();
   const { resolvedTheme, toggleTheme } = useTheme();
-  const { address, providerName, status } = useWallet();
+  const { address, providerName, status, networkMismatch, walletNetwork } = useWallet();
 
   function search(e: React.FormEvent) {
     e.preventDefault();
@@ -61,6 +61,8 @@ export default function Nav() {
     borderBottom: isActive ? "2px solid var(--accent)" : "none",
     paddingBottom: isActive ? "4px" : "0px",
   });
+
+  const expectedNetwork = import.meta.env.VITE_NETWORK_PASSPHRASE?.includes("Test") ? "Testnet" : "Mainnet";
 
   return (
     <header className="nav-header">
@@ -165,6 +167,21 @@ export default function Nav() {
           </nav>
         </div>
       </header>
+      {networkMismatch && (
+        <div
+          role="alert"
+          style={{
+            background: "#b91c1c",
+            color: "#ffffff",
+            padding: "10px 16px",
+            fontWeight: 600,
+            fontSize: 14,
+            textAlign: "center",
+          }}
+        >
+          Network mismatch: your wallet is connected to {walletNetwork || "an unknown network"}. Please switch your wallet to {expectedNetwork} to continue.
+        </div>
+      )}
       <WalletSelectorModal open={walletModalOpen} onClose={() => setWalletModalOpen(false)} />
     </>
   );
