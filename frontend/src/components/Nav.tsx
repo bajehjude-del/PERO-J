@@ -63,13 +63,6 @@ export default function Nav() {
   });
 
   return (
-<<<<<<< HEAD
-    <>
-      <header className="nav-header">
-        <div className="nav-bar">
-          <NavLink to="/" style={{ fontWeight: 700, fontSize: 18, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 6 }}>
-            ⬡ Soroban Explorer
-=======
     <header className="nav-header">
       <div className="nav-bar">
         <NavLink
@@ -107,7 +100,6 @@ export default function Nav() {
           </NavLink>
           <NavLink to="/contracts" onClick={() => setMenuOpen(false)} style={({ isActive }) => linkStyle(isActive)}>
             Contracts
->>>>>>> pr-1228
           </NavLink>
           <button
             type="button"
