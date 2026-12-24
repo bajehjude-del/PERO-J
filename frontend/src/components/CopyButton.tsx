@@ -22,6 +22,7 @@ export default function CopyButton({ value, size = "normal", ariaLabel }: CopyBu
 
   return (
     <button
+      type="button"
       onClick={handleCopy}
       aria-label={ariaLabel}
       style={{
@@ -30,11 +31,15 @@ export default function CopyButton({ value, size = "normal", ariaLabel }: CopyBu
         minWidth: "auto",
         borderRadius: "4px",
         background: copied ? "var(--green)" : "var(--muted)",
-        color: "#fff",
+        color: copied ? "var(--on-success)" : "var(--on-muted)",
       }}
       title="Copy to clipboard"
     >
-      {copied ? "✓ Copied!" : "📋 Copy"}
+      <span aria-hidden="true">{copied ? "✓" : "📋"}</span>{" "}
+      <span aria-hidden="true">{copied ? "Copied!" : "Copy"}</span>
+      <span className="sr-only" role="status" aria-live="polite">
+        {copied ? "Copied to clipboard" : ""}
+      </span>
     </button>
   );
 }
